@@ -34,22 +34,15 @@ jobs:
           cp helyx_app/lib/main.dart "$RUNNER_TEMP/helyx_build/lib/main.dart"
           cd "$RUNNER_TEMP/helyx_build"
           flutter pub add flutter_blue_plus:2.3.17 geolocator:14.2.0 flutter_map:8.4.0 latlong2
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/app/src/main/AndroidManifest.xml")
-          s = p.read_text()
-          permissions = """    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
-              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
-              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="28" />
-              <uses-permission android:name="android.permission.INTERNET" />
-          """
-          s = s.replace("<application", permissions + "\n    <application", 1)
-          p.write_text(s)
-          PY
+          sed -i '/<application/i\
+              <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />\
+              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />\
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\
+              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\
+              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="28" />\
+              <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
           flutter pub get
           flutter build apk --release
       - name: Upload release APK
