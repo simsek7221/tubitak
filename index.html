@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>AKILLI KASK | Kontrol Paneli</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1220;color:#edf3ff;font-family:Arial,sans-serif}
+header{background:#111d30;text-align:center;padding:24px 12px;border-bottom:1px solid #26364c}
+header h1{margin:0;font-size:27px}
+header p{color:#9db0c9;margin:8px 0 0}
+main{max-width:1000px;margin:auto;padding:16px}
+button{border:0;border-radius:10px;padding:15px;color:white;font-size:15px;font-weight:bold;background:#1687e8;cursor:pointer;width:100%}
+button:disabled{opacity:.5}
+.secondary{background:#263b58}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.card{background:#152238;border:1px solid #263b58;border-radius:13px;padding:17px;margin-top:13px}
+.card h3{color:#9eb9dc;font-size:14px;margin:0 0 12px}
+.value{font-size:21px;font-weight:bold;overflow-wrap:anywhere}
+.small{color:#91a6c1;font-size:12px;margin-top:7px}
+.good{color:#40df9a}.bad{color:#ff6868}.warning{color:#ffc857}
+#map{height:380px;width:100%;border-radius:10px}
+#log{background:#09111e;color:#b7d7ff;padding:12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font-size:12px}
+footer{text-align:center;padding:20px;color:#7186a3;font-size:12px}
+@media(max-width:550px){.actions{grid-template-columns:1fr}.value{font-size:18px}#map{height:320px}}
+</style>
+</head>
+<body>
+<header><h1>AKILLI KASK</h1><p>Akıllı Güvenlik ve Takip Sistemi</p></header>
+<main>
+<div class="actions">
+  <button id="connectBtn" onclick="connectBLE()">BLUETOOTH BAĞLAN</button>
+  <button class="secondary" onclick="startPhoneGPS()">TELEFON GPS'İNİ AÇ</button>
+</div>
+
+<div class="card">
+  <h3>BLUETOOTH BAĞLANTISI</h3>
+  <div id="bleStatus" class="value warning">Bağlantı bekleniyor</div>
+  <div id="lastUpdate" class="small">Henüz veri alınmadı</div>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>DUMAN DURUMU</h3><div id="smoke" class="value">--</div></div>
+  <div class="card"><h3>KAZA DURUMU</h3><div id="crash" class="value">--</div></div>
+  <div class="card"><h3>SOS DURUMU</h3><div id="sos" class="value">--</div></div>
+  <div class="card"><h3>GERİ SAYIM</h3><div id="countdown" class="value">--</div></div>
+  <div class="card"><h3>HIZ</h3><div id="speed" class="value">--</div><div class="small">km/sa</div></div>
+  <div class="card"><h3>KASK GPS</h3><div id="gpsStatus" class="value warning">Devre dışı</div></div>
+</div>
+
+<div class="card"><h3>İVME</h3><div id="acceleration" class="value">--</div></div>
+<div class="card"><h3>KASK KOORDİNATLARI</h3><div id="helmetCoords">GPS bu sürümde kapalı</div></div>
+<div class="card"><h3>TELEFON KOORDİNATLARI</h3><div id="phoneCoords">GPS kapalı</div></div>
+<div class="card"><h3>CANLI KONUM HARİTASI</h3><div id="map"></div><p class="small">Mavi: Kask | Yeşil: Telefon</p></div>
+<div class="card"><h3>BLUETOOTH VERİ KAYDI</h3><div id="log">Veri bekleniyor...</div></div>
+</main>
+<footer>AKILLI KASK | Güvenlik ve Takip Sistemi</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+
+const SERVICE_UUID = "12345678-1234-1234-1234-123456789000";
+const CHARACTERISTIC_UUID = "12345678-1234-1234-1234-123456789001";
+
+let device = null;
+let characteristic = null;
+let helmetMarker = null;
+let phoneMarker = null;
+let phoneWatchId = null;
+
+const el = id => document.getElementById(id);
+
+const map = L.map("map").setView([39,35],6);
+L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+  {attribution:"Tiles © Esri, HERE, Garmin, OpenStreetMap contributors",maxZoom:19}
+).addTo(map);
+
+function log(message){
+  const time = new Date().toLocaleTimeString();
+  el("log").textContent = "["+time+"] "+message+"\n"+el("log").textContent;
+}
+
+async function connectBLE(){
+  if(!navigator.bluetooth){
+    alert("Web Bluetooth desteklenmiyor. Android Chrome ve HTTPS üzerinden açmayı dene.");
+    return;
+  }
+
+  try{
+    el("connectBtn").disabled = true;
+    el("bleStatus").textContent = "Cihaz aranıyor...";
+    el("bleStatus").className = "value warning";
+
+    device = await navigator.bluetooth.requestDevice({
+      filters:[{name:"AKILLI_KASK"}],
+      optionalServices:[SERVICE_UUID]
+    });
+
+    device.addEventListener("gattserverdisconnected", disconnected);
+
+    el("bleStatus").textContent = "GATT bağlantısı kuruluyor...";
+    const server = await device.gatt.connect();
+
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    characteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+    characteristic.addEventListener("characteristicvaluechanged", receiveData);
+    await characteristic.startNotifications();
+
+    el("bleStatus").textContent = "BAĞLANTI AKTİF - VERİ BEKLENİYOR";
+    el("bleStatus").className = "value good";
+    el("connectBtn").textContent = "BAĞLANDI";
+    log("Servis bulundu; bildirim aboneliği başlatıldı.");
+
+    // READ özelliği üzerinden ilk değeri de almayı dene.
+    try{
+      const initial = await characteristic.readValue();
+      if(initial && initial.byteLength) handleBytes(initial);
+    }catch(readError){
+      log("İlk okuma yapılamadı: "+readError.message);
+    }
+
+  }catch(error){
+    el("bleStatus").textContent = "BAĞLANTI HATASI";
+    el("bleStatus").className = "value bad";
+    el("connectBtn").disabled = false;
+    el("connectBtn").textContent = "TEKRAR BAĞLAN";
+    log("Bluetooth hatası: "+error.name+" - "+error.message);
+  }
+}
+
+function disconnected(){
+  el("bleStatus").textContent = "BAĞLANTI KESİLDİ";
+  el("bleStatus").className = "value bad";
+  el("connectBtn").disabled = false;
+  el("connectBtn").textContent = "TEKRAR BAĞLAN";
+  log("Bluetooth bağlantısı kesildi.");
+}
+
+function receiveData(event){
+  handleBytes(event.target.value);
+}
+
+function handleBytes(dataView){
+  const bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, dataView.byteLength);
+  const text = new TextDecoder("utf-8").decode(bytes).trim();
+
+  if(!text) return;
+
+  el("lastUpdate").textContent = "Son veri: "+new Date().toLocaleTimeString();
+  log("BLE ("+bytes.length+" bayt): "+text);
+
+  // Arduino her bildirimde tek ve tam bir JSON paketi gönderir.
+  try{
+    const data = JSON.parse(text);
+    updateScreen(data);
+  }catch(error){
+    log("JSON çözümlenemedi: "+error.message);
+  }
+}
+
+function updateScreen(data){
+  if(typeof data.smoke === "boolean"){
+    el("smoke").textContent = data.smoke ? "DUMAN ALGILANDI" : "NORMAL";
+    el("smoke").className = data.smoke ? "value bad" : "value good";
+  }
+  if(typeof data.crash === "boolean"){
+    el("crash").textContent = data.crash ? "KAZA ALGILANDI" : "NORMAL";
+    el("crash").className = data.crash ? "value bad" : "value good";
+  }
+  if(typeof data.sos === "boolean"){
+    el("sos").textContent = data.sos ? "SOS AKTİF" : "KAPALI";
+    el("sos").className = data.sos ? "value bad" : "value good";
+  }
+  if(Number.isFinite(Number(data.countdown))){
+    el("countdown").textContent = Number(data.countdown)+" saniye";
+  }
+  if(data.speed === null || data.speed === undefined){
+    el("speed").textContent = "--";
+  }else if(Number.isFinite(Number(data.speed))){
+    el("speed").textContent = Number(data.speed).toFixed(1)+" km/sa";
+  }
+  if(Number.isFinite(Number(data.acceleration))){
+    el("acceleration").textContent = Number(data.acceleration).toFixed(2)+" g*";
+  }
+  if(data.gps === true && Number.isFinite(Number(data.lat)) && Number.isFinite(Number(data.lng))){
+    const lat = Number(data.lat), lng = Number(data.lng);
+    if(Math.abs(lat)<=90 && Math.abs(lng)<=180 && lat!==0 && lng!==0){
+      el("gpsStatus").textContent = "AKTİF";
+      el("gpsStatus").className = "value good";
+      el("helmetCoords").textContent = lat.toFixed(6)+", "+lng.toFixed(6);
+      updateHelmetMap(lat,lng);
+    }
+  }else{
+    el("gpsStatus").textContent = "DEVRE DIŞI";
+    el("gpsStatus").className = "value warning";
+  }
+}
+
+function updateHelmetMap(lat,lng){
+  if(!helmetMarker){
+    helmetMarker = L.marker([lat,lng]).addTo(map).bindPopup("AKILLI KASK");
+  }else{
+    helmetMarker.setLatLng([lat,lng]);
+  }
+  map.setView([lat,lng],16);
+}
+
+function startPhoneGPS(){
+  if(!navigator.geolocation){
+    alert("GPS desteği bulunamadı.");
+    return;
+  }
+  if(phoneWatchId !== null) navigator.geolocation.clearWatch(phoneWatchId);
+
+  el("phoneCoords").textContent = "Konum aranıyor...";
+  phoneWatchId = navigator.geolocation.watchPosition(
+    position=>{
+      const lat = position.coords.latitude;
+      const lng = position.coords.longitude;
+      el("phoneCoords").textContent = lat.toFixed(6)+", "+lng.toFixed(6);
+      updatePhoneMap(lat,lng);
+    },
+    error=>{
+      el("phoneCoords").textContent = "GPS hatası: "+error.message;
+      log("Telefon GPS hatası: "+error.message);
+    },
+    {enableHighAccuracy:true,maximumAge:1000,timeout:20000}
+  );
+}
+
+function updatePhoneMap(lat,lng){
+  if(!phoneMarker){
+    phoneMarker = L.marker([lat,lng]).addTo(map).bindPopup("TELEFON KONUMU");
+  }else{
+    phoneMarker.setLatLng([lat,lng]);
+  }
+  if(!helmetMarker) map.setView([lat,lng],16);
+}
+</script>
+</body>
+</html>
