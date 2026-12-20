@@ -188,7 +188,9 @@ class _HelyxShellState extends State<HelyxShell> {
       Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(22), child: FlutterMap(options: MapOptions(initialCenter: point, initialZoom: position == null ? 12 : 16), children: [
         TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.helyx.helyx'),
         if (position != null) MarkerLayer(markers: [Marker(point: point, width: 48, height: 48, child: Container(decoration: BoxDecoration(color: cyan, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)), child: const Icon(Icons.my_location, color: navy)))]),
-        const SimpleAttributionLayer(),
+        RichAttributionWidget(attributions: [
+          TextSourceAttribution('OpenStreetMap contributors'),
+        ]),
       ]))),
       const SizedBox(height: 10), Row(children: [
         Expanded(child: Text(position == null ? 'Harita Batman merkezinde açılır. Konum izniyle işaretçiniz gösterilir.' : 'Enlem ' + position!.latitude.toStringAsFixed(5) + '  Boylam ' + position!.longitude.toStringAsFixed(5), style: const TextStyle(color: muted, fontSize: 11))),
