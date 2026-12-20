@@ -29,6 +29,7 @@ class _HelyxShellState extends State<HelyxShell> {
   bool scanning = false, connecting = false, locating = false;
   String status = 'Kask bağlantısı bekleniyor';
   BluetoothDevice? device;
+  final List<ScanResult> discoveredDevices = [];
   BluetoothCharacteristic? characteristic;
   StreamSubscription<List<ScanResult>>? scanSub;
   StreamSubscription<List<int>>? dataSub;
@@ -67,24 +68,38 @@ class _HelyxShellState extends State<HelyxShell> {
         else { _message('Bluetooth’u Ayarlar bölümünden açın.'); return; }
       }
       await scanSub?.cancel();
+      setState(() {
+        scanning = true;
+        discoveredDevices.clear();
+        status = 'Yakındaki Bluetooth cihazları aranıyor…';
+      });
       scanSub = FlutterBluePlus.onScanResults.listen((results) {
-        for (final r in results) {
-          final name = r.advertisementData.advName.isNotEmpty ? r.advertisementData.advName : r.device.platformName;
-          if (name == 'AKILLI_KASK' && mounted) setState(() => status = 'HELYX kaskı bulundu, bağlanılıyor…');
-        }
-      }, onError: (e) { if (mounted) setState(() { status = 'Tarama hatası: $e'; scanning = false; }); });
+        if (!mounted) return;
+        setState(() {
+          for (final r in results) {
+            final index = discoveredDevices.indexWhere((x) => x.device.remoteId == r.device.remoteId);
+            if (index == -1) {
+              discoveredDevices.add(r);
+            } else {
+              discoveredDevices[index] = r;
+            }
+          }
+          discoveredDevices.sort((a, b) => b.rssi.compareTo(a.rssi));
+        });
+      }, onError: (e) {
+        if (mounted) setState(() { status = 'Tarama hatası: $e'; scanning = false; });
+      });
       FlutterBluePlus.cancelWhenScanComplete(scanSub!);
-      setState(() { scanning = true; status = 'AKILLI_KASK aranıyor…'; });
       await FlutterBluePlus.startScan(timeout: const Duration(seconds: 12));
-      final results = FlutterBluePlus.lastScanResults;
-      ScanResult? target;
-      for (final r in results) {
-        final name = r.advertisementData.advName.isNotEmpty ? r.advertisementData.advName : r.device.platformName;
-        if (name == 'AKILLI_KASK') { target = r; break; }
-      }
-      if (target != null) { await _connect(target.device); }
-      else if (mounted) setState(() { scanning = false; status = 'Bulunamadı. Kartın açık ve BLE yayınının aktif olduğundan emin olun.'; });
-    } catch (e) { if (mounted) setState(() { scanning = false; status = 'Bluetooth hatası: $e'; }); }
+      if (mounted) setState(() {
+        scanning = false;
+        status = discoveredDevices.isEmpty
+          ? 'Cihaz bulunamadı. Kaskın açık ve Bluetooth yayınının aktif olduğundan emin olun.'
+          : '${discoveredDevices.length} cihaz bulundu. Bağlanmak için listeden seç.';
+      });
+    } catch (e) {
+      if (mounted) setState(() { scanning = false; status = 'Bluetooth hatası: $e'; });
+    }
   }
 
   Future<void> _connect(BluetoothDevice d) async {
@@ -165,6 +180,29 @@ class _HelyxShellState extends State<HelyxShell> {
         Expanded(child: FilledButton.icon(onPressed: scanning || connecting ? null : _scan, icon: scanning || connecting ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.search), label: Text(scanning ? 'ARANIYOR…' : connecting ? 'BAĞLANIYOR…' : 'CİHAZ ARA'), style: FilledButton.styleFrom(backgroundColor: cyan, foregroundColor: navy))),
         if (device != null) ...[const SizedBox(width: 8), IconButton.filledTonal(onPressed: () async { await device?.disconnect(); setState(() { device = null; status = 'Bağlantı kesildi'; }); }, icon: const Icon(Icons.link_off))],
       ]),
+      if (discoveredDevices.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        const Text('BULUNAN CİHAZLAR', style: TextStyle(color: cyan, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.3)),
+        const SizedBox(height: 6),
+        ...discoveredDevices.map((r) {
+          final advertised = r.advertisementData.advName;
+          final name = advertised.isNotEmpty ? advertised : r.device.platformName;
+          final displayName = name.isNotEmpty ? name : 'İsimsiz Bluetooth cihazı';
+          final isHelmet = name == 'AKILLI_KASK';
+          return Container(
+            margin: const EdgeInsets.only(bottom: 7),
+            decoration: BoxDecoration(color: const Color(0xFF0B1B2C), borderRadius: BorderRadius.circular(12), border: Border.all(color: isHelmet ? cyan.withOpacity(.65) : Colors.white10)),
+            child: ListTile(
+              dense: true,
+              leading: Icon(isHelmet ? Icons.shield : Icons.bluetooth, color: isHelmet ? cyan : muted),
+              title: Text(displayName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              subtitle: Text('${r.device.remoteId}  •  Sinyal: ${r.rssi} dBm', style: const TextStyle(color: muted, fontSize: 10)),
+              trailing: const Icon(Icons.chevron_right, color: cyan),
+              onTap: connecting ? null : () => _connect(r.device),
+            ),
+          );
+        }),
+      ],
     ])),
     const SizedBox(height: 14),
     Row(children: [Expanded(child: _metric('DUMAN', sensor['smoke'] == null ? '—' : sensor['smoke'] == true ? 'UYARI' : 'NORMAL', Icons.air, sensor['smoke'] == true)), const SizedBox(width: 10), Expanded(child: _metric('DÜŞME / DARBE', sensor['crash'] == null ? '—' : sensor['crash'] == true ? 'ALGILANDI' : 'NORMAL', Icons.health_and_safety, sensor['crash'] == true))]),
