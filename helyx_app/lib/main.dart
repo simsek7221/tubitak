@@ -209,9 +209,25 @@ class _HelyxShellState extends State<HelyxShell> {
     const SizedBox(height: 10),
     Row(children: [Expanded(child: _metric('HIZ', sensor['speed'] == null ? '— km/sa' : sensor['speed'].toString() + ' km/sa', Icons.speed, false)), const SizedBox(width: 10), Expanded(child: _metric('İVME', sensor['acceleration']?.toString() ?? '—', Icons.show_chart, false))]),
     const SizedBox(height: 10),
+    Row(children: [
+      Expanded(child: _metric('ENGEL MESAFESİ', sensor['distanceCm'] == null ? '— cm' : '${sensor['distanceCm']} cm', Icons.social_distance, sensor['warningLevel'] == 'danger' || sensor['warningLevel'] == 'critical')),
+      const SizedBox(width: 10),
+      Expanded(child: _metric('UYARI SEVİYESİ', _warningText(), Icons.warning_amber_rounded, sensor['warningLevel'] == 'danger' || sensor['warningLevel'] == 'critical')),
+    ]),
+    const SizedBox(height: 10),
     Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18)), child: Row(children: [const Icon(Icons.sos, color: Color(0xFFFF647C), size: 28), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('ACİL DURUM / SOS', style: TextStyle(fontWeight: FontWeight.bold)), Text(sensor['sos'] == true ? 'SOS AKTİF' : 'Geri sayım: ' + (sensor['countdown']?.toString() ?? '0') + ' sn', style: const TextStyle(color: muted, fontSize: 12))]))])),
     const SizedBox(height: 10), Text('Telefon GPS: ' + (position == null ? 'konum bekleniyor' : 'aktif'), style: const TextStyle(color: muted, fontSize: 11)),
   ]);
+
+  String _warningText() {
+    switch (sensor['warningLevel']) {
+      case 'normal': return 'NORMAL';
+      case 'attention': return 'DİKKAT';
+      case 'danger': return 'TEHLİKE';
+      case 'critical': return 'KRİTİK';
+      default: return sensor['obstacle'] == true ? 'ENGEL' : 'BEKLENİYOR';
+    }
+  }
 
   Widget _metric(String title, String value, IconData icon, bool alert) => Container(
     constraints: const BoxConstraints(minHeight: 124), padding: const EdgeInsets.all(14),
