@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101827">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
 <title>AKILLI KASK | Kontrol Paneli</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
@@ -242,6 +244,15 @@ function updatePhoneMap(lat,lng){
     phoneMarker.setLatLng([lat,lng]);
   }
   if(!helmetMarker) map.setView([lat,lng],16);
+}
+</script>
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js").catch(error => {
+      console.error("Service worker kaydı başarısız:", error);
+    });
+  });
 }
 </script>
 </body>
