@@ -28,9 +28,9 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Generate native Android and iOS project
+      - name: Generate Android project
         run: |
-          flutter create --platforms=android,ios --org com.helyx --project-name helyx "$RUNNER_TEMP/helyx_build"
+          flutter create --platforms=android --org com.helyx --project-name helyx "$RUNNER_TEMP/helyx_build"
           cp helyx_app/lib/main.dart "$RUNNER_TEMP/helyx_build/lib/main.dart"
           cd "$RUNNER_TEMP/helyx_build"
           flutter pub get
