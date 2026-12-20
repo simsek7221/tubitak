@@ -45,10 +45,16 @@ jobs:
               <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
           flutter pub get
           flutter build apk --release
+          echo 'APK dosyaları aranıyor:'
+          find build -type f -name '*.apk' -print
+          mkdir -p "$RUNNER_TEMP/helyx_artifact"
+          APK_PATH="$(find build -type f -name 'app-release.apk' -print -quit)"
+          if [ -z "$APK_PATH" ]; then echo 'HATA: app-release.apk üretilemedi.'; exit 1; fi
+          cp "$APK_PATH" "$RUNNER_TEMP/helyx_artifact/HELYX.apk"
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
           name: HELYX-Android-APK
-          path: \${{ runner.temp }}/helyx_build/build/app/outputs/flutter-apk/app-release.apk
+          path: \${{ runner.temp }}/helyx_artifact/HELYX.apk
           if-no-files-found: error
           retention-days: 14
