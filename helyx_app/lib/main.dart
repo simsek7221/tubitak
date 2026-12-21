@@ -83,7 +83,7 @@ class _HelyxHomeState extends State<HelyxHome>{
     sensor=v;final lat=(v['lat'] as num?)?.toDouble(),lon=(v['lng'] as num?)?.toDouble();
     final valid=v['gps']==true&&lat!=null&&lon!=null&&lat.abs()>.0001&&lon.abs()>.0001;
     if(valid){
-     final now=DateTime.now();helmetPos=Position(longitude:lon,latitude:lat,timestamp:now,accuracy:5,altitude:0,altitudeAccuracy:0,heading:0,headingAccuracy:0,speed:0,speedAccuracy:0);
+     final now=DateTime.now();helmetPos=Position(longitude:lon,latitude:lat,timestamp:now,accuracy:5,altitude:0,altitudeAccuracy:0,heading:0,headingAccuracy:0,speed:0,speedAccuracy:0,isMocked:false);
      if(previousHelmet!=null&&previousHelmetTime!=null){final m=Geolocator.distanceBetween(previousHelmet!.latitude,previousHelmet!.longitude,lat,lon);final s=now.difference(previousHelmetTime!).inMilliseconds/1000;if(s>.5&&s<15&&m<500){_record(m/s*3.6);totalKm+=m/1000;_save();}}
      previousHelmet=helmetPos;previousHelmetTime=now;gpsSource='Kask GPS';
     }else if(phonePos!=null){gpsSource='Telefon GPS';_record(math.max(0.0,phonePos!.speed*3.6));}
