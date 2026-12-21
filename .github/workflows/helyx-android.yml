@@ -28,12 +28,52 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Generate Android project and install plugins
+      - name: Generate Android project, dependencies and HELYX app icon
         run: |
           flutter create --platforms=android --org com.helyx --project-name helyx "$RUNNER_TEMP/helyx_build"
           cp helyx_app/lib/main.dart "$RUNNER_TEMP/helyx_build/lib/main.dart"
           cd "$RUNNER_TEMP/helyx_build"
-          flutter pub add flutter_blue_plus:2.3.17 geolocator:14.2.0 flutter_map:8.4.0 latlong2
+          flutter pub add flutter_blue_plus:2.3.17 geolocator:14.2.0 flutter_map:8.4.0 latlong2 shared_preferences speech_to_text flutter_tts
+          flutter pub add --dev flutter_launcher_icons
+          mkdir -p assets
+          python3 -m pip install --quiet pillow
+          cat > /tmp/make_helyx_icon.py <<'PY'
+          from PIL import Image, ImageDraw, ImageFont, ImageFilter
+          import math
+          S=1024
+          im=Image.new("RGB",(S,S),(5,12,24))
+          glow=Image.new("RGBA",(S,S),(0,0,0,0))
+          gd=ImageDraw.Draw(glow)
+          gd.ellipse((105,105,919,919),fill=(0,130,255,85))
+          glow=glow.filter(ImageFilter.GaussianBlur(100))
+          im=Image.alpha_composite(im.convert("RGBA"),glow)
+          d=ImageDraw.Draw(im)
+          d.rounded_rectangle((70,70,954,954),radius=210,outline=(38,200,255,220),width=13)
+          d.rounded_rectangle((94,94,930,930),radius=190,outline=(37,105,210,130),width=5)
+          # shield silhouette
+          shield=[(512,175),(770,270),(744,565),(650,730),(512,830),(374,730),(280,565),(254,270)]
+          d.polygon(shield,fill=(12,31,54),outline=(42,197,255),width=18)
+          # stylized helmet visor and crown
+          d.arc((330,310,710,690),190,350,fill=(48,205,255),width=28)
+          d.line([(355,505),(435,405),(635,405),(700,495),(655,570),(420,570),(355,505)],fill=(205,235,255),width=24,joint="curve")
+          d.polygon([(410,500),(625,500),(600,550),(430,550)],fill=(20,116,206))
+          d.line([(430,390),(520,330),(635,385)],fill=(70,175,255),width=22)
+          # H mark
+          d.line([(460,620),(460,735)],fill=(240,250,255),width=34)
+          d.line([(564,620),(564,735)],fill=(240,250,255),width=34)
+          d.line([(460,678),(564,678)],fill=(42,200,255),width=34)
+          im.convert("RGB").save("assets/helyx_icon.png",quality=95)
+          PY
+          python3 /tmp/make_helyx_icon.py
+          cat >> pubspec.yaml <<'YAML'
+          flutter_launcher_icons:
+            android: true
+            ios: false
+            image_path: "assets/helyx_icon.png"
+            adaptive_icon_background: "#070D17"
+            adaptive_icon_foreground: "assets/helyx_icon.png"
+          YAML
+          dart run flutter_launcher_icons
           sed -i '/<application/i\
               <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />\
               <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />\
@@ -42,19 +82,20 @@ jobs:
               <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="28" />\
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />\
               <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
           flutter pub get
           flutter build apk --release
-          echo 'APK dosyaları aranıyor:'
+          echo 'APK files:'
           find build -type f -name '*.apk' -print
           mkdir -p "$RUNNER_TEMP/helyx_artifact"
           APK_PATH="$(find build -type f -name 'app-release.apk' -print -quit)"
-          if [ -z "$APK_PATH" ]; then echo 'HATA: app-release.apk üretilemedi.'; exit 1; fi
+          if [ -z "$APK_PATH" ]; then echo 'ERROR: app-release.apk was not produced.'; exit 1; fi
           cp "$APK_PATH" "$RUNNER_TEMP/helyx_artifact/HELYX.apk"
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
           name: HELYX-Android-APK
-          path: ${{ runner.temp }}/helyx_artifact/HELYX.apk
+          path: \${{ runner.temp }}/helyx_artifact/HELYX.apk
           if-no-files-found: error
           retention-days: 14
