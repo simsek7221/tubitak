@@ -48,7 +48,7 @@ class _HelyxHomeState extends State<HelyxHome>{
    else if(await Geolocator.isLocationServiceEnabled()){
     final current=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.best,timeLimit:Duration(seconds:20)));
     if(mounted)setState(()=>phonePos=current);
-    posSub??=Geolocator.getPositionStream(locationSettings:const LocationSettings(accuracy:LocationAccuracy.best,distanceFilter:3)).listen((p){if(!mounted)return;setState((){phonePos=p;if(gpsSource!='Kask GPS'){gpsSource='Telefon GPS';_record(math.max(0,p.speed*3.6));}});});
+    posSub??=Geolocator.getPositionStream(locationSettings:const LocationSettings(accuracy:LocationAccuracy.best,distanceFilter:3)).listen((p){if(!mounted)return;setState((){phonePos=p;if(gpsSource!='Kask GPS'){gpsSource='Telefon GPS';_record(math.max(0.0,p.speed*3.6));}});});
    }else if(!silent)_toast('Telefon GPS hizmetini aç.');
   }catch(e){if(!silent)_toast('Konum alınamadı: '+e.toString());}
   if(mounted)setState(()=>locating=false);
@@ -86,7 +86,7 @@ class _HelyxHomeState extends State<HelyxHome>{
      final now=DateTime.now();helmetPos=Position(longitude:lon,latitude:lat,timestamp:now,accuracy:5,altitude:0,altitudeAccuracy:0,heading:0,headingAccuracy:0,speed:0,speedAccuracy:0);
      if(previousHelmet!=null&&previousHelmetTime!=null){final m=Geolocator.distanceBetween(previousHelmet!.latitude,previousHelmet!.longitude,lat,lon);final s=now.difference(previousHelmetTime!).inMilliseconds/1000;if(s>.5&&s<15&&m<500){_record(m/s*3.6);totalKm+=m/1000;_save();}}
      previousHelmet=helmetPos;previousHelmetTime=now;gpsSource='Kask GPS';
-    }else if(phonePos!=null){gpsSource='Telefon GPS';_record(math.max(0,phonePos!.speed*3.6));}
+    }else if(phonePos!=null){gpsSource='Telefon GPS';_record(math.max(0.0,phonePos!.speed*3.6));}
     if(v['smoke']==true)_event('Duman uyarısı');if(v['crash']==true)_event('Darbe / düşme algılandı');if(v['sos']==true)_event('SOS sinyali');
    });
   }catch(_){if(mounted)setState(()=>status='Kask verisi okunamadı.');}
