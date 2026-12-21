@@ -96,6 +96,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HELYX-Android-APK
-          path: \${{ runner.temp }}/helyx_artifact/HELYX.apk
+          path: ${{ runner.temp }}/helyx_artifact/HELYX.apk
           if-no-files-found: error
           retention-days: 14
